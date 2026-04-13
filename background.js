@@ -30,7 +30,7 @@ async function findDuplicates() {
       for (const t of unpinned) toClose.push(t.id);
     } else {
       // none pinned: keep most recently accessed
-      unpinned.sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0));
+      unpinned.sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0) || b.id - a.id);
       for (let i = 1; i < unpinned.length; i++) toClose.push(unpinned[i].id);
     }
   }
