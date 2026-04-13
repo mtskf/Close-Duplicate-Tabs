@@ -28,7 +28,7 @@ async function findDuplicates() {
       for (const t of unpinned) toClose.push(t.id);
     } else {
       // none pinned: keep most recently accessed
-      unpinned.sort((a, b) => b.lastAccessed - a.lastAccessed);
+      unpinned.sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0));
       for (let i = 1; i < unpinned.length; i++) toClose.push(unpinned[i].id);
     }
   }
@@ -48,23 +48,19 @@ async function updateBadge() {
 
 function debouncedUpdateBadge() {
   clearTimeout(badgeTimer);
-  badgeTimer = setTimeout(updateBadge, 200);
+  badgeTimer = setTimeout(() => updateBadge().catch(console.error), 200);
 }
 
 async function cleanDuplicates() {
   const tabIds = await findDuplicates();
   if (tabIds.length === 0) return;
-  try {
-    await chrome.tabs.remove(tabIds);
-  } catch (_) {
-    // tab may have been closed between query and remove
-  }
+  await Promise.allSettled(tabIds.map((id) => chrome.tabs.remove(id)));
   await updateBadge();
 }
 
-chrome.action.onClicked.addListener(cleanDuplicates);
+chrome.action.onClicked.addListener(() => cleanDuplicates().catch(console.error));
 chrome.commands.onCommand.addListener((command) => {
-  if (command === "clean-duplicates") cleanDuplicates();
+  if (command === "clean-duplicates") cleanDuplicates().catch(console.error);
 });
 chrome.tabs.onCreated.addListener(debouncedUpdateBadge);
 chrome.tabs.onRemoved.addListener(debouncedUpdateBadge);
@@ -75,4 +71,6 @@ chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
   }
 });
 
-updateBadge();
+chrome.runtime.onStartup.addListener(() => updateBadge().catch(console.error));
+chrome.runtime.onInstalled.addListener(() => updateBadge().catch(console.error));
+updateBadge().catch(console.error);

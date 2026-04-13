@@ -18,8 +18,8 @@
   "commands": {
     "clean-duplicates": {
       "suggested_key": {
-        "default": "Ctrl+Shift+D",
-        "mac": "Command+Shift+D"
+        "default": "Alt+Shift+D",
+        "mac": "MacCtrl+Shift+D"
       },
       "description": "Close duplicate tabs"
     }
