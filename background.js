@@ -70,9 +70,14 @@ async function cleanDuplicates() {
   const tabIds = await findDuplicates();
   if (tabIds.length === 0) return;
   const results = await Promise.allSettled(tabIds.map((id) => chrome.tabs.remove(id)));
-  const failures = results.filter((r) => r.status === "rejected");
+  const failures = results
+    .map((r, i) => ({ result: r, tabId: tabIds[i] }))
+    .filter(({ result }) => result.status === "rejected");
   if (failures.length > 0) {
-    console.warn(`Failed to remove ${failures.length} tab(s):`, failures.map((r) => r.reason));
+    console.warn(
+      `Failed to remove ${failures.length} tab(s):`,
+      failures.map(({ tabId, result }) => ({ tabId, reason: result.reason }))
+    );
   }
   await updateBadge();
 }
