@@ -21,6 +21,6 @@ Detect and remove duplicate tabs across all Chrome windows.
 Tabs with the same URL are considered duplicates. When cleaning:
 
 - If no tabs are pinned → keeps the most recently focused tab
-- If a pinned and unpinned tab share a URL → closes the unpinned tab
+- If a pinned and unpinned tab share a URL → closes all unpinned tabs
 - If all duplicates are pinned → no tabs are closed
 - `chrome://newtab/` and `about:blank` are excluded from detection

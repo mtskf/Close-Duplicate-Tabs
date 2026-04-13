@@ -3,6 +3,7 @@
   "name": "Close Duplicate Tabs",
   "version": "1.0.0",
   "description": "Detect and remove duplicate tabs across all windows",
+  "minimum_chrome_version": "121",
   "permissions": ["tabs"],
   "background": {
     "service_worker": "background.js"
