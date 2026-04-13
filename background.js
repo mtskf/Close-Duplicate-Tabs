@@ -1,6 +1,8 @@
 const EXCLUDED_URLS = new Set(["chrome://newtab/", "about:blank"]);
 
 let badgeTimer = null;
+let badgeRunning = false;
+let badgePending = false;
 
 async function findDuplicates() {
   const tabs = await chrome.tabs.query({});
@@ -37,12 +39,25 @@ async function findDuplicates() {
 }
 
 async function updateBadge() {
-  const tabIds = await findDuplicates();
-  if (tabIds.length > 0) {
-    await chrome.action.setBadgeText({ text: String(tabIds.length) });
-    await chrome.action.setBadgeBackgroundColor({ color: "#E53935" });
-  } else {
-    await chrome.action.setBadgeText({ text: "" });
+  if (badgeRunning) {
+    badgePending = true;
+    return;
+  }
+  badgeRunning = true;
+  try {
+    const tabIds = await findDuplicates();
+    if (tabIds.length > 0) {
+      await chrome.action.setBadgeText({ text: String(tabIds.length) });
+      await chrome.action.setBadgeBackgroundColor({ color: "#E53935" });
+    } else {
+      await chrome.action.setBadgeText({ text: "" });
+    }
+  } finally {
+    badgeRunning = false;
+    if (badgePending) {
+      badgePending = false;
+      updateBadge().catch(console.error);
+    }
   }
 }
 
@@ -54,7 +69,11 @@ function debouncedUpdateBadge() {
 async function cleanDuplicates() {
   const tabIds = await findDuplicates();
   if (tabIds.length === 0) return;
-  await Promise.allSettled(tabIds.map((id) => chrome.tabs.remove(id)));
+  const results = await Promise.allSettled(tabIds.map((id) => chrome.tabs.remove(id)));
+  const failures = results.filter((r) => r.status === "rejected");
+  if (failures.length > 0) {
+    console.warn(`Failed to remove ${failures.length} tab(s):`, failures.map((r) => r.reason));
+  }
   await updateBadge();
 }
 

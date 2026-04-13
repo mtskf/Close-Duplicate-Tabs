@@ -12,6 +12,8 @@ Detect and remove duplicate tabs across all Chrome windows.
 
 ## Install
 
+> Requires Chrome 121 or later.
+
 1. Open `chrome://extensions`
 2. Enable "Developer mode"
 3. Click "Load unpacked" and select this folder
