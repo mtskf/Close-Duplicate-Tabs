@@ -4,34 +4,46 @@ let badgeTimer = null;
 let badgeRunning = false;
 let badgePending = false;
 
-async function findDuplicates() {
+async function findDuplicates(preferredTabId) {
   const tabs = await chrome.tabs.query({});
   const groups = new Map();
 
   for (const tab of tabs) {
     if (!tab.url || EXCLUDED_URLS.has(tab.url)) continue;
-    const list = groups.get(tab.url);
+    // Keep normal and incognito tabs in separate buckets: in spanning mode a
+    // single worker sees both, and they are distinct browsing contexts.
+    const key = `${tab.incognito}:${tab.url}`;
+    const list = groups.get(key);
     if (list) list.push(tab);
-    else groups.set(tab.url, [tab]);
+    else groups.set(key, [tab]);
   }
 
   const toClose = [];
 
-  for (const [, tabs] of groups) {
-    if (tabs.length < 2) continue;
+  for (const [, group] of groups) {
+    if (group.length < 2) continue;
 
-    const pinned = tabs.filter((t) => t.pinned);
-    const unpinned = tabs.filter((t) => !t.pinned);
+    const pinned = group.filter((t) => t.pinned);
+    const unpinned = group.filter((t) => !t.pinned);
 
     if (unpinned.length === 0) continue; // all pinned → skip
 
     if (pinned.length > 0) {
-      // mixed: close all unpinned
+      // mixed: pinned wins, close all unpinned
       for (const t of unpinned) toClose.push(t.id);
     } else {
-      // none pinned: keep most recently accessed
-      unpinned.sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0) || b.id - a.id);
-      for (let i = 1; i < unpinned.length; i++) toClose.push(unpinned[i].id);
+      // none pinned: keep the tab the user triggered the clean from, else the
+      // most recently active one (ties broken by higher id for determinism)
+      const keep =
+        unpinned.find((t) => t.id === preferredTabId) ??
+        unpinned.reduce((best, t) => {
+          const ta = t.lastAccessed ?? 0;
+          const ba = best.lastAccessed ?? 0;
+          return ta > ba || (ta === ba && t.id > best.id) ? t : best;
+        });
+      for (const t of unpinned) {
+        if (t.id !== keep.id) toClose.push(t.id);
+      }
     }
   }
 
@@ -66,8 +78,8 @@ function debouncedUpdateBadge() {
   badgeTimer = setTimeout(() => updateBadge().catch(console.error), 200);
 }
 
-async function cleanDuplicates() {
-  const tabIds = await findDuplicates();
+async function cleanDuplicates(preferredTabId) {
+  const tabIds = await findDuplicates(preferredTabId);
   if (tabIds.length === 0) return;
   const results = await Promise.allSettled(tabIds.map((id) => chrome.tabs.remove(id)));
   const failures = results
@@ -82,13 +94,15 @@ async function cleanDuplicates() {
   await updateBadge();
 }
 
-chrome.action.onClicked.addListener(() => cleanDuplicates().catch(console.error));
-chrome.commands.onCommand.addListener((command) => {
-  if (command === "clean-duplicates") cleanDuplicates().catch(console.error);
+chrome.action.onClicked.addListener((tab) =>
+  cleanDuplicates(tab?.id).catch(console.error)
+);
+chrome.commands.onCommand.addListener((command, tab) => {
+  if (command === "clean-duplicates") cleanDuplicates(tab?.id).catch(console.error);
 });
 chrome.tabs.onCreated.addListener(debouncedUpdateBadge);
 chrome.tabs.onRemoved.addListener(debouncedUpdateBadge);
-chrome.tabs.onActivated.addListener(debouncedUpdateBadge);
+chrome.tabs.onReplaced.addListener(debouncedUpdateBadge);
 chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
   if (changeInfo.url !== undefined || changeInfo.pinned !== undefined) {
     debouncedUpdateBadge();
